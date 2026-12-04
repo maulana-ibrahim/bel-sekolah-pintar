@@ -64,7 +64,8 @@ impl Audio {
     }
 }
 
-fn start(path: &PathBuf, device: &str) -> Result<(MixerDeviceSink, Player), String> {
+/// Opens the speaker named `device` ("" = system default). Also used by the music player.
+pub(crate) fn open_sink(device: &str) -> Result<MixerDeviceSink, String> {
     // Chosen speaker unplugged or renamed → ring on the default one rather than not at all.
     let builder = match find_device(device) {
         Some(d) => DeviceSinkBuilder::from_device(d),
@@ -75,7 +76,11 @@ fn start(path: &PathBuf, device: &str) -> Result<(MixerDeviceSink, Player), Stri
         .open_sink_or_fallback()
         .map_err(|e| format!("Perangkat audio tidak bisa dibuka: {e}"))?;
     sink.log_on_drop(false);
+    Ok(sink)
+}
 
+fn start(path: &PathBuf, device: &str) -> Result<(MixerDeviceSink, Player), String> {
+    let sink = open_sink(device)?;
     let file = File::open(path).map_err(|e| format!("File suara tidak bisa dibuka: {e}"))?;
     let player = rodio::play(sink.mixer(), BufReader::new(file))
         .map_err(|e| format!("File suara tidak bisa diputar: {e}"))?;

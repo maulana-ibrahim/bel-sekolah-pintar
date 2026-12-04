@@ -1,9 +1,11 @@
 mod audio;
 mod data;
+mod music;
 mod scheduler;
 mod sounds;
 
 use audio::Audio;
+use music::{Music, MusicDir};
 use sounds::SoundsDir;
 use std::path::Path;
 use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
@@ -18,6 +20,13 @@ pub(crate) fn play_sound_file(app: &AppHandle, name: &str) -> Result<(), String>
     let path = app.state::<SoundsDir>().path(name)?;
     let device = app.state::<data::Store>().get().settings.audio_output_name;
     app.state::<Audio>().play(path, device)
+}
+
+/// Rings a bell (scheduled or a manual button): pauses the music first, and
+/// only the user resumes it. Previews use `play_sound_file` and leave music alone.
+pub(crate) fn ring_bell(app: &AppHandle, name: &str) -> Result<(), String> {
+    app.state::<Music>().post(music::Action::BellPause);
+    play_sound_file(app, name)
 }
 
 /// Appends a line to `<AppData>/bel.log`. Background failures (a bell that
@@ -49,6 +58,12 @@ async fn play_sound(app: AppHandle, name: String) -> Result<(), String> {
     play_sound_file(&app, &name)
 }
 
+/// Manual bell buttons on the dashboard.
+#[tauri::command]
+async fn ring_bell_sound(app: AppHandle, name: String) -> Result<(), String> {
+    ring_bell(&app, &name)
+}
+
 #[tauri::command]
 fn stop_sound(audio: State<Audio>) {
     audio.stop();
@@ -75,6 +90,42 @@ async fn import_sound(app: AppHandle, path: String) -> Result<String, String> {
 #[tauri::command]
 fn delete_sound(sounds: State<SoundsDir>, name: String) -> Result<(), String> {
     sounds.delete(&name)
+}
+
+/// Music player control from the UI; returns the player's state after it.
+#[tauri::command]
+async fn music(app: AppHandle, action: music::Action) -> Result<music::Status, String> {
+    // send() can wait up to 10 s on a stalled audio driver: keep that wait
+    // off the async workers that every other command needs.
+    tauri::async_runtime::spawn_blocking(move || app.state::<Music>().send(action))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn list_music(app: AppHandle) -> Result<Vec<sounds::SoundInfo>, String> {
+    app.state::<MusicDir>().0.list_info().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn import_music(app: AppHandle, path: String) -> Result<String, String> {
+    app.state::<MusicDir>().0.import(Path::new(&path))
+}
+
+/// Stops it first if it's playing (Windows can't delete an open file). An
+/// already missing file counts as deleted, so the UI can drop it from the queue.
+#[tauri::command]
+async fn delete_music(app: AppHandle, name: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<Music>().send(music::Action::Release(name.clone()))?;
+        let dir = &app.state::<MusicDir>().0;
+        if !dir.path(&name)?.exists() {
+            return Ok(());
+        }
+        dir.delete(&name)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -113,6 +164,10 @@ pub fn run() {
             app.manage(store);
             app.manage(SoundsDir::open(data_dir.join("sounds"))?);
             app.manage(Audio::spawn());
+            let music_dir = data_dir.join("music");
+            std::fs::create_dir_all(&music_dir)?;
+            app.manage(MusicDir(SoundsDir(music_dir)));
+            app.manage(Music::spawn(app.handle().clone()));
             scheduler::spawn(app.handle().clone());
 
             let show = MenuItem::with_id(app, "show", "Buka Bel Sekolah Pintar", true, None::<&str>)?;
@@ -156,11 +211,16 @@ pub fn run() {
             data::get_data,
             data::save_data,
             play_sound,
+            ring_bell_sound,
             stop_sound,
             list_output_devices,
             list_sounds,
             import_sound,
             delete_sound,
+            music,
+            list_music,
+            import_music,
+            delete_music,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

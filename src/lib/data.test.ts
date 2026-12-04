@@ -16,6 +16,10 @@ import {
   secondsUntil,
   formatCountdown,
   todaySchedule,
+  moveInQueue,
+  saveMusicSchedule,
+  deleteMusicSchedule,
+  type MusicSchedule,
   type AppData,
   type Bell,
 } from "./data.ts";
@@ -29,6 +33,7 @@ const base = (): AppData => ({
       { id: "masuk", name: "Masuk", color: "#2f6bff" },
       { id: "pulang", name: "Pulang", color: "#ff6b4a" },
     ],
+    music: { queue: [], loopMode: "all", volume: 70, schedules: [] },
   },
   templates: [{ id: "reg", name: "Reguler", bells: [] }],
 });
@@ -162,4 +167,38 @@ test("two bell types can't share a color (case-insensitive), but a type keeps it
   );
   // Saving "Masuk" again with its own color is fine.
   saveCategory(base(), { id: "masuk", name: "Masuk", color: "#2f6bff" });
+});
+
+const music = (over: Partial<MusicSchedule> = {}): MusicSchedule => ({
+  id: "m1",
+  time: "06:30",
+  endTime: "",
+  days: [1, 2, 3, 4, 5],
+  enabled: true,
+  ...over,
+});
+
+test("music schedules: validated, sorted, no two at the same minute and day", () => {
+  let d = saveMusicSchedule(base(), music({ id: "a", time: "09:40", endTime: "10:00" }));
+  d = saveMusicSchedule(d, music({ id: "b", time: "06:30" }));
+  assert.deepEqual(d.settings.music.schedules.map((s) => s.time), ["06:30", "09:40"]);
+  assert.throws(() => saveMusicSchedule(d, music({ id: "c", time: "06:30", days: [5] })), /Bentrok/);
+  // Overlapping a session that has a stop time (09:40–10:00), either way round.
+  assert.throws(() => saveMusicSchedule(d, music({ id: "c", time: "09:50" })), /Bentrok dengan jadwal musik 09:40–10:00/);
+  assert.throws(() => saveMusicSchedule(d, music({ id: "c", time: "09:00", endTime: "09:45" })), /Bentrok/);
+  assert.doesNotThrow(() => saveMusicSchedule(d, music({ id: "c", time: "10:00" })));
+  assert.doesNotThrow(() => saveMusicSchedule(d, music({ id: "c", time: "06:30", days: [6] })));
+  assert.throws(() => saveMusicSchedule(d, music({ id: "c", time: "08:00", endTime: "07:00" })), /setelah jam mulai/);
+  assert.throws(() => saveMusicSchedule(d, music({ id: "c", days: [] })), /minimal satu hari/);
+  // Editing keeps one entry.
+  d = saveMusicSchedule(d, music({ id: "b", time: "06:45" }));
+  assert.equal(d.settings.music.schedules.length, 2);
+  assert.deepEqual(deleteMusicSchedule(d, "a").settings.music.schedules.map((s) => s.id), ["b"]);
+});
+
+test("moveInQueue reorders the music queue", () => {
+  const d = { ...base(), settings: { ...base().settings, music: { ...base().settings.music, queue: ["a", "b", "c"] } } };
+  assert.deepEqual(moveInQueue(d, 0, 2).settings.music.queue, ["b", "c", "a"]);
+  assert.deepEqual(moveInQueue(d, 2, 0).settings.music.queue, ["c", "a", "b"]);
+  assert.equal(moveInQueue(d, 5, 0), d);
 });

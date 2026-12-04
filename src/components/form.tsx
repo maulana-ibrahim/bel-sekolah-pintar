@@ -2,6 +2,7 @@
 import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
+import { DAY_NAMES, type Day } from "@/lib/data";
 import { cn } from "@/lib/utils";
 
 const pad = (v: string) => v.padStart(2, "0");
@@ -179,5 +180,62 @@ export function FormDialog({
         {open && children}
       </DialogContent>
     </Dialog>
+  );
+}
+
+const DAY_PRESETS: { label: string; days: Day[] }[] = [
+  { label: "Sen–Jum", days: [1, 2, 3, 4, 5] },
+  { label: "Sen–Sab", days: [1, 2, 3, 4, 5, 6] },
+  { label: "Semua", days: [1, 2, 3, 4, 5, 6, 7] },
+];
+
+/** "Hari" field: seven day toggles plus Sen–Jum / Sen–Sab / Semua presets. */
+export function DaysField({ days, onChange }: { days: Day[]; onChange: (days: Day[]) => void }) {
+  return (
+    <Field
+      label="Hari"
+      extra={
+        <div className="flex gap-1.5">
+          {DAY_PRESETS.map((p) => {
+            const on = p.days.length === days.length && p.days.every((d) => days.includes(d));
+            return (
+              <button
+                key={p.label}
+                type="button"
+                onClick={() => onChange(p.days)}
+                className={cn(
+                  "rounded-full px-2.5 py-1 text-xs font-extrabold",
+                  on ? "bg-blue-soft text-blue" : "bg-muted text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {p.label}
+              </button>
+            );
+          })}
+        </div>
+      }
+    >
+      <div className="grid grid-cols-7 gap-1.5">
+        {DAY_NAMES.map((name, i) => {
+          const day = (i + 1) as Day;
+          const on = days.includes(day);
+          return (
+            <button
+              key={day}
+              type="button"
+              aria-pressed={on}
+              aria-label={name}
+              onClick={() => onChange(on ? days.filter((x) => x !== day) : [...days, day])}
+              className={cn(
+                "flex h-10 items-center justify-center rounded-lg text-[13px] font-extrabold",
+                on ? "bg-blue text-white" : "bg-muted text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {name.slice(0, 3)}
+            </button>
+          );
+        })}
+      </div>
+    </Field>
   );
 }
