@@ -102,6 +102,60 @@ pub struct Settings {
     pub quick_bells: Vec<QuickBell>,
     #[serde(default = "default_categories")]
     pub categories: Vec<Category>,
+    #[serde(default)]
+    pub music: MusicSettings,
+}
+
+/// What happens when a track ends.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum LoopMode {
+    /// Play the queue once, then stop.
+    Off,
+    /// Start the queue over after the last track.
+    #[default]
+    All,
+    /// Repeat the current track.
+    One,
+}
+
+/// Background music (src-tauri/src/music.rs). Bells always win: one ringing
+/// pauses the music, and only the user resumes it.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct MusicSettings {
+    /// File names in `<AppData>/music`, in play order.
+    pub queue: Vec<String>,
+    pub loop_mode: LoopMode,
+    /// 0–100, music only (bells always ring at full volume).
+    pub volume: u8,
+    pub schedules: Vec<MusicSchedule>,
+}
+
+impl Default for MusicSettings {
+    fn default() -> Self {
+        Self { queue: Vec::new(), loop_mode: LoopMode::All, volume: 70, schedules: Vec::new() }
+    }
+}
+
+/// Starts the queue from the top at `time` on `days`.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct MusicSchedule {
+    pub id: String,
+    /// "HH:mm", 24-hour.
+    pub time: String,
+    /// "HH:mm" to stop at; "" = play until the queue ends (or forever when looping).
+    #[serde(default)]
+    pub end_time: String,
+    /// 1 = Monday … 7 = Sunday.
+    pub days: Vec<u8>,
+    #[serde(default = "yes")]
+    pub enabled: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -119,6 +173,7 @@ impl Default for AppData {
                 active_template_id: "reguler".into(),
                 quick_bells: Vec::new(),
                 categories: default_categories(),
+                music: MusicSettings::default(),
             },
             templates: vec![Template {
                 id: "reguler".into(),
@@ -250,6 +305,8 @@ mod tests {
         // …and get the four original bell types.
         assert_eq!(data.settings.categories.len(), 4);
         assert_eq!(data.settings.categories[0].id, "masuk");
+        // …and no music yet, with the default volume and loop.
+        assert_eq!(data.settings.music, MusicSettings::default());
     }
 
     #[test]

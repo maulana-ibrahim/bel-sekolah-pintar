@@ -4,14 +4,9 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { OverflowText, PageHeader } from "@/components/bell-ui";
 import * as api from "@/lib/api";
-import { soundUsage, type AppData } from "@/lib/data";
+import { fileExtension, formatDuration, formatSize, soundUsage, type AppData } from "@/lib/data";
 import { cn } from "@/lib/utils";
 
-const num = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 1 });
-const formatSize = (bytes: number) =>
-  bytes >= 1024 * 1024 ? `${num.format(bytes / 1024 / 1024)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
-const formatDuration = (secs: number) => `${Math.floor(secs / 60)}:${String(Math.floor(secs % 60)).padStart(2, "0")}`;
-const extension = (name: string) => name.split(".").pop()?.toUpperCase() ?? "";
 
 /** The preview started from this screen. Progress is estimated from the start
  *  time; a bell or another preview playing meanwhile isn't reflected here. */
@@ -135,7 +130,7 @@ export default function Suara({ data, run }: { data: AppData; run: (p: Promise<u
                     </div>
                   ) : (
                     <span className="text-[13px] font-semibold text-muted-foreground">
-                      {[extension(s.name), s.durationSecs !== null && formatDuration(s.durationSecs), formatSize(s.sizeBytes)]
+                      {[fileExtension(s.name), s.durationSecs !== null && formatDuration(s.durationSecs), formatSize(s.sizeBytes)]
                         .filter(Boolean)
                         .join(" · ")}
                     </span>

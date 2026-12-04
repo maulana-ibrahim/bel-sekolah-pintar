@@ -19,6 +19,7 @@ bahkan saat jendelanya ditutup ke system tray.
 - **Cegah bentrok**: aplikasi menolak dua bel di jam dan hari yang sama dalam satu template.
 - **Jenis bel berwarna**: Masuk, Istirahat, Ibadah, Pulang, atau jenis buatan sendiri, dengan warna penanda yang bebas dipilih.
 - **Galeri suara**: tambahkan file `.mp3` atau `.wav` sendiri. File disalin ke folder aplikasi, jadi aman walau file aslinya dihapus.
+- **Musik terjadwal**: antrean lagu dengan mode ulang (sekali, ulang semua, ulang 1 lagu), diputar otomatis di jam yang diatur. Saat bel berbunyi musik dijeda, dan baru lanjut setelah ditekan **Putar lagi**.
 - **Bel manual**: tombol darurat di Dasbor (misalnya Bel Darurat atau Upacara) untuk membunyikan bel kapan saja.
 - **Pilih speaker**: arahkan bel ke speaker atau PA tertentu. Kalau speaker itu dicabut, bel otomatis pindah ke speaker bawaan.
 - **Jalan di latar belakang**: menutup jendela hanya menyembunyikannya ke tray, dan bel tetap berbunyi.
@@ -44,8 +45,9 @@ Butuh Windows 10 atau 11 (64-bit). WebView2 dipasang otomatis oleh installer jik
 1. **Galeri Suara**: tambahkan suara bel. Satu suara bawaan, *Bel Default.wav*, sudah tersedia.
 2. **Jadwal**: pilih template "Reguler", lalu klik **Tambah bel**. Isi jam, label, jenis, hari, dan suara.
 3. Buat template lain jika perlu (misalnya "Jumat"), lalu klik **Jadikan aktif** pada template yang sedang dipakai.
-4. **Pengaturan**: pilih speaker atau PA, klik **Tes suara**, dan nyalakan **Jalan otomatis**.
-5. Tutup jendela. Aplikasi tetap berjalan di tray (ikon lonceng kuning di pojok kanan bawah).
+4. **Musik** (opsional): klik **Tambah lagu**, atur mode ulang, lalu **Tambah jadwal** untuk jam putar otomatis. Kontrol putar/jeda juga ada di Dasbor.
+5. **Pengaturan**: pilih speaker atau PA, klik **Tes suara**, dan nyalakan **Jalan otomatis**.
+6. Tutup jendela. Aplikasi tetap berjalan di tray (ikon lonceng kuning di pojok kanan bawah).
 
 ## Agar bel selalu berbunyi
 
@@ -92,13 +94,15 @@ Bel Sekolah Pintar.exe
 │   ├─ scheduler.rs  checks the clock every second; rings each minute at most once,
 │   │                skips minutes missed during sleep (never rings late)
 │   ├─ audio.rs      rodio playback on a dedicated thread, chosen device → default fallback
+│   ├─ music.rs      background music queue on its own thread: loop modes, scheduled sessions;
+│   │                a bell pauses it and only the user resumes it
 │   ├─ data.rs       data.json store, atomic writes (temp + fsync + rename), corrupt-file backup
 │   ├─ sounds.rs     sound folder: import (copy + dedupe), list with size/duration, path guard
 │   └─ lib.rs        commands, tray, single instance, autostart (--minimized), bel.log
 └─ WebView2 UI (src)
     ├─ lib/data.ts     data types + pure edit/validation rules (clashes, unique names/colors…)
     ├─ lib/api.ts      typed wrappers for the Rust commands
-    ├─ screens/        Dasbor, Jadwal, Jenis Bel, Galeri Suara, Pengaturan
+    ├─ screens/        Dasbor, Jadwal, Jenis Bel, Galeri Suara, Musik, Pengaturan
     └─ components/     "Krayon" design system on Tailwind v4 + shadcn/ui
 ```
 
@@ -124,7 +128,7 @@ The speaker list and autostart behave differently there, so check those on Windo
 Bump `version` in `package.json`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`, then push a tag:
 
 ```bash
-git tag v0.2.0 && git push origin v0.2.0
+git tag v0.3.0 && git push origin v0.3.0
 ```
 
 [`.github/workflows/build-windows.yml`](.github/workflows/build-windows.yml) runs the tests, builds the

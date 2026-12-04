@@ -48,12 +48,7 @@ impl SoundsDir {
             .filter_map(|name| {
                 let path = self.0.join(&name);
                 let size_bytes = fs::metadata(&path).ok()?.len();
-                let duration_secs = fs::File::open(&path)
-                    .ok()
-                    .and_then(|f| rodio::Decoder::try_from(f).ok())
-                    .and_then(|d| rodio::Source::total_duration(&d))
-                    .map(|d| d.as_secs_f32());
-                Some(SoundInfo { name, size_bytes, duration_secs })
+                Some(SoundInfo { name, size_bytes, duration_secs: duration_secs(&path) })
             })
             .collect())
     }
@@ -82,6 +77,13 @@ impl SoundsDir {
         }
         Ok(self.0.join(name))
     }
+}
+
+/// Length from the file's header; None when it doesn't say (some MP3s).
+pub fn duration_secs(path: &Path) -> Option<f32> {
+    let file = fs::File::open(path).ok()?;
+    let decoder = rodio::Decoder::try_from(file).ok()?;
+    rodio::Source::total_duration(&decoder).map(|d| d.as_secs_f32())
 }
 
 fn has_sound_extension(name: &str) -> bool {

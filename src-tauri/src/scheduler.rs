@@ -1,9 +1,10 @@
 //! Rings the active template's bells. Checks the clock every second and fires
 //! each minute at most once, so a skipped tick can't miss a bell and a slow
 //! tick can't ring it twice. Bells whose minute passed while the PC slept are
-//! skipped, never rung late.
+//! skipped, never rung late. Also starts and ends scheduled music.
 
 use crate::data::{AppData, Bell};
+use crate::music::{due_schedule, Action, Music};
 use chrono::{Datelike, Local};
 use std::{thread, time::Duration};
 use tauri::{AppHandle, Manager};
@@ -34,8 +35,25 @@ pub fn spawn(app: AppHandle) {
 
             let data = app.state::<crate::data::Store>().get();
             let weekday = now.weekday().number_from_monday() as u8;
-            if let Some(bell) = due_bell(&data, weekday, &now.format("%H:%M").to_string())
-                && let Err(e) = crate::play_sound_file(&app, &bell.sound_file_name)
+            let time = now.format("%H:%M").to_string();
+            let bell = due_bell(&data, weekday, &time);
+
+            // Music first: end a session that is over, then start one. Posted
+            // without waiting, so the music thread can never delay a bell.
+            // Times carry the date so a session ends even if the PC slept past midnight.
+            let music = app.state::<Music>();
+            music.post(Action::Minute(last.clone()));
+            if let Some(s) = due_schedule(&data, weekday, &time) {
+                let end = Some(s.end_time.as_str())
+                    .filter(|e| !e.is_empty())
+                    .map(|e| format!("{} {e}", now.format("%F")));
+                music.post(Action::Start { end });
+            }
+
+            // Ringing pauses the music, including music started this same
+            // minute: its BellPause is queued right after the Start above.
+            if let Some(bell) = bell
+                && let Err(e) = crate::ring_bell(&app, &bell.sound_file_name)
             {
                 crate::log(&format!("bel {} \"{}\" gagal: {e}", bell.time, bell.label));
             }

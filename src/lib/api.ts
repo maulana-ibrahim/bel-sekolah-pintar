@@ -28,8 +28,35 @@ export async function importSound(): Promise<string | null> {
 
 // Playback on the speaker chosen in Settings.
 export const playSound = (name: string) => invoke<void>("play_sound", { name });
+/** Manual bell button: pauses the music first (only the user resumes it). */
+export const ringBell = (name: string) => invoke<void>("ring_bell_sound", { name });
 export const stopSound = () => invoke<void>("stop_sound");
 export const listOutputDevices = () => invoke<string[]>("list_output_devices");
+
+// Background music (src-tauri/src/music.rs), files stored in <AppData>/music.
+export interface MusicStatus {
+  state: "stopped" | "playing" | "paused";
+  /** File name of the current track. */
+  track: string | null;
+  posSecs: number;
+  durationSecs: number | null;
+  /** Paused by a bell: stays paused until the user presses play. */
+  pausedByBell: boolean;
+}
+export type MusicAction =
+  | { type: "status" | "pause" | "next" | "prev" | "stop" }
+  /** Resume, or start the queue at `index` (default: from the top). */
+  | { type: "play"; index?: number }
+  | { type: "volume"; volume: number };
+/** Every action resolves to the player's state after it. */
+export const music = (action: MusicAction) => invoke<MusicStatus>("music", { action });
+export const listMusic = () => invoke<SoundInfo[]>("list_music");
+export const deleteMusic = (name: string) => invoke<void>("delete_music", { name });
+/** File picker → copies the file into the music folder. Resolves to the stored name, or null if cancelled. */
+export async function importMusic(): Promise<string | null> {
+  const path = await open({ filters: [{ name: "Audio", extensions: ["mp3", "wav"] }] });
+  return path ? invoke<string>("import_music", { path }) : null;
+}
 
 /** Native Windows yes/no box for destructive actions. */
 export const confirmDelete = (message: string) =>

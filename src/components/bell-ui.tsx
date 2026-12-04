@@ -3,21 +3,27 @@
 // components/ui and come from shadcn.
 import { useRef, useState, type ReactNode } from "react";
 import {
+  ArrowRight,
   Bell as BellIcon,
   CalendarClock,
   DoorOpen,
   Flag,
   LayoutGrid,
+  ListMusic,
   Megaphone,
   Music,
   Palette,
+  Repeat,
+  Repeat1,
+  Pause,
   Settings,
   Siren,
   type LucideIcon,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
-import type { Day, QuickBellColor, QuickBellIcon } from "@/lib/data";
+import type { Day, LoopMode, QuickBellColor, QuickBellIcon } from "@/lib/data";
+import type { MusicStatus } from "@/lib/api";
 
 // ── Color maps (full class names so Tailwind can see them) ────────────────
 
@@ -37,6 +43,13 @@ export const QUICK_ICONS: Record<QuickBellIcon, LucideIcon> = {
   megaphone: Megaphone,
   music: Music,
 };
+
+/** Music loop modes in the order the toggle cycles through them. */
+export const LOOP_MODES: { mode: LoopMode; label: string; icon: LucideIcon }[] = [
+  { mode: "off", label: "Sekali", icon: ArrowRight },
+  { mode: "all", label: "Ulang semua", icon: Repeat },
+  { mode: "one", label: "Ulang 1", icon: Repeat1 },
+];
 
 // ── Small pieces ──────────────────────────────────────────────────────────
 
@@ -185,7 +198,7 @@ export function PageHeader({ title, subtitle, action }: { title: string; subtitl
 
 // ── Sidebar ───────────────────────────────────────────────────────────────
 
-export type Page = "dashboard" | "jadwal" | "jenis" | "suara" | "pengaturan";
+export type Page = "dashboard" | "jadwal" | "jenis" | "suara" | "musik" | "pengaturan";
 
 /** Each menu item: its icon tile, and the light tint it gets when active. */
 const NAV: { page: Page; label: string; icon: LucideIcon; tile: string; active: string }[] = [
@@ -193,10 +206,41 @@ const NAV: { page: Page; label: string; icon: LucideIcon; tile: string; active: 
   { page: "jadwal", label: "Jadwal", icon: CalendarClock, tile: "bg-sun text-ink", active: "bg-sun-soft" },
   { page: "jenis", label: "Jenis Bel", icon: Palette, tile: "bg-purple text-white", active: "bg-purple-soft" },
   { page: "suara", label: "Galeri Suara", icon: Music, tile: "bg-green text-white", active: "bg-green-soft" },
+  { page: "musik", label: "Musik", icon: ListMusic, tile: "bg-ink text-sun", active: "bg-sun-soft" },
   { page: "pengaturan", label: "Pengaturan", icon: Settings, tile: "bg-coral text-white", active: "bg-coral-soft" },
 ];
 
-export function Sidebar({ page, onNavigate }: { page: Page; onNavigate: (page: Page) => void }) {
+/** Next to "Musik" in the sidebar: small bars while playing, a pause badge while paused. */
+function MusicIndicator({ status }: { status?: MusicStatus }) {
+  if (status?.state === "playing")
+    return (
+      <span className="ml-auto flex h-3.5 items-end gap-[2px] pr-1" title="Musik sedang diputar">
+        {["h-2", "h-3.5", "h-2.5"].map((h) => (
+          <span key={h} className={cn("w-[3px] rounded-full bg-green", h)} />
+        ))}
+      </span>
+    );
+  if (status?.state === "paused")
+    return (
+      <span
+        className="ml-auto flex size-5 items-center justify-center rounded-full bg-coral-soft text-coral"
+        title={status.pausedByBell ? "Musik dijeda karena bel" : "Musik dijeda"}
+      >
+        <Pause className="size-3" />
+      </span>
+    );
+  return null;
+}
+
+export function Sidebar({
+  page,
+  onNavigate,
+  music,
+}: {
+  page: Page;
+  onNavigate: (page: Page) => void;
+  music?: MusicStatus;
+}) {
   return (
     <aside className="flex w-[230px] shrink-0 flex-col gap-[26px] border-r bg-card p-5">
       <div className="flex items-center gap-2.5">
@@ -224,6 +268,7 @@ export function Sidebar({ page, onNavigate }: { page: Page; onNavigate: (page: P
                 <item.icon className="size-4" />
               </span>
               {item.label}
+              {item.page === "musik" && <MusicIndicator status={music} />}
             </button>
           );
         })}

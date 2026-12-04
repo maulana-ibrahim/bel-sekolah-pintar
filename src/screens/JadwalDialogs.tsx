@@ -11,17 +11,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { CategoryDot, OverflowText } from "@/components/bell-ui";
 import { CategoryForm } from "@/components/CategoryForm";
 import * as api from "@/lib/api";
-import { DAY_NAMES, newId, type AppData, type Bell, type Category, type Day } from "@/lib/data";
+import { newId, type AppData, type Bell, type Category } from "@/lib/data";
 import { cn } from "@/lib/utils";
-import { ErrorNote, Field, FormDialog, TimeInput, message } from "@/components/form";
+import { DaysField, ErrorNote, Field, FormDialog, TimeInput, message } from "@/components/form";
 
 // ── Bell ─────────────────────────────────────────────────────────────────
-
-const DAY_PRESETS: { label: string; days: Day[] }[] = [
-  { label: "Sen–Jum", days: [1, 2, 3, 4, 5] },
-  { label: "Sen–Sab", days: [1, 2, 3, 4, 5, 6] },
-  { label: "Semua", days: [1, 2, 3, 4, 5, 6, 7] },
-];
 
 export function BellDialog({
   open,
@@ -99,9 +93,6 @@ function BellForm({
     );
   }, []);
 
-  const toggleDay = (d: Day) =>
-    set({ days: form.days.includes(d) ? form.days.filter((x) => x !== d) : [...form.days, d] });
-
   async function submit(e: FormEvent) {
     e.preventDefault();
     setSaving(true);
@@ -172,51 +163,7 @@ function BellForm({
         </div>
       </Field>
 
-      <Field
-        label="Hari"
-        extra={
-          <div className="flex gap-1.5">
-            {DAY_PRESETS.map((p) => {
-              const on = p.days.length === form.days.length && p.days.every((d) => form.days.includes(d));
-              return (
-                <button
-                  key={p.label}
-                  type="button"
-                  onClick={() => set({ days: p.days })}
-                  className={cn(
-                    "rounded-full px-2.5 py-1 text-xs font-extrabold",
-                    on ? "bg-blue-soft text-blue" : "bg-muted text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  {p.label}
-                </button>
-              );
-            })}
-          </div>
-        }
-      >
-        <div className="grid grid-cols-7 gap-1.5">
-          {DAY_NAMES.map((name, i) => {
-            const day = (i + 1) as Day;
-            const on = form.days.includes(day);
-            return (
-              <button
-                key={day}
-                type="button"
-                aria-pressed={on}
-                aria-label={name}
-                onClick={() => toggleDay(day)}
-                className={cn(
-                  "flex h-10 items-center justify-center rounded-lg text-[13px] font-extrabold",
-                  on ? "bg-blue text-white" : "bg-muted text-muted-foreground hover:text-foreground",
-                )}
-              >
-                {name.slice(0, 3)}
-              </button>
-            );
-          })}
-        </div>
-      </Field>
+      <DaysField days={form.days} onChange={(days) => set({ days })} />
 
       <Field label="Suara" htmlFor={`${id}-sound`}>
         {sounds.length === 0 ? (

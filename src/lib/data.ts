@@ -50,6 +50,31 @@ export interface Settings {
   activeTemplateId: string;
   quickBells: QuickBell[];
   categories: Category[];
+  music: MusicSettings;
+}
+
+/** off = play the queue once; all = start over after the last; one = repeat the track. */
+export type LoopMode = "off" | "all" | "one";
+
+/** Starts the music queue from the top at `time` on `days`. */
+export interface MusicSchedule {
+  id: string;
+  /** "HH:mm". */
+  time: string;
+  /** "HH:mm" to stop at; "" = until the queue ends. */
+  endTime: string;
+  days: Day[];
+  enabled: boolean;
+}
+
+/** Background music (src-tauri/src/music.rs). A bell pauses it; only the user resumes it. */
+export interface MusicSettings {
+  /** File names in <AppData>/music, in play order. */
+  queue: string[];
+  loopMode: LoopMode;
+  /** 0–100, music only. */
+  volume: number;
+  schedules: MusicSchedule[];
 }
 
 export interface AppData {
@@ -220,6 +245,64 @@ export function soundUsage(data: AppData, soundFileName: string): number {
 }
 
 export const isSoundUsed = (data: AppData, soundFileName: string) => soundUsage(data, soundFileName) > 0;
+
+// ── Music ────────────────────────────────────────────────────────────────
+
+export function setMusic(data: AppData, patch: Partial<MusicSettings>): AppData {
+  return { ...data, settings: { ...data.settings, music: { ...data.settings.music, ...patch } } };
+}
+
+/** Moves queue entry `from` to position `to` (drag & drop). */
+export function moveInQueue(data: AppData, from: number, to: number): AppData {
+  const queue = [...data.settings.music.queue];
+  const [item] = queue.splice(from, 1);
+  if (item === undefined) return data;
+  queue.splice(to, 0, item);
+  return setMusic(data, { queue });
+}
+
+/** Adds the music schedule, or replaces the one with the same id. Kept sorted by time. */
+export function saveMusicSchedule(data: AppData, s: MusicSchedule): AppData {
+  if (!TIME_RE.test(s.time)) fail("Format jam mulai harus HH:mm (contoh 06:30).");
+  if (s.endTime && !TIME_RE.test(s.endTime)) fail("Format jam selesai harus HH:mm (contoh 07:00).");
+  if (s.endTime && s.endTime <= s.time) fail("Jam selesai harus setelah jam mulai.");
+  const days = [...new Set(s.days)].filter((d) => d >= 1 && d <= 7).sort() as Day[];
+  if (days.length === 0) fail("Pilih minimal satu hari.");
+  const list = data.settings.music.schedules;
+  // A later start would restart the queue and replace the earlier stop time,
+  // so sessions with a stop time may not overlap another start.
+  const inside = (t: string, o: MusicSchedule) => o.time < t && !!o.endTime && t < o.endTime;
+  const clash = list.find(
+    (o) =>
+      o.id !== s.id &&
+      o.days.some((d) => days.includes(d)) &&
+      (o.time === s.time || inside(s.time, o) || inside(o.time, s)),
+  );
+  if (clash)
+    fail(`Bentrok dengan jadwal musik ${clash.time}${clash.endTime ? `–${clash.endTime}` : ""} di hari yang sama.`);
+  const schedules = [...list.filter((o) => o.id !== s.id), { ...s, days }];
+  schedules.sort((a, b) => a.time.localeCompare(b.time));
+  return setMusic(data, { schedules });
+}
+
+export function deleteMusicSchedule(data: AppData, id: string): AppData {
+  return setMusic(data, { schedules: data.settings.music.schedules.filter((s) => s.id !== id) });
+}
+
+/** "Lagu Pagi.mp3" → "Lagu Pagi". */
+export const trackTitle = (fileName: string) => fileName.replace(/\.[^.]+$/, "");
+
+/** "lagu.mp3" → "MP3". */
+export const fileExtension = (name: string) => name.split(".").pop()?.toUpperCase() ?? "";
+
+const sizeNum = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 1 });
+/** 3_700_000 → "3,5 MB", 300_000 → "293 KB". */
+export const formatSize = (bytes: number) =>
+  bytes >= 1024 * 1024 ? `${sizeNum.format(bytes / 1024 / 1024)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+
+/** 222.4 → "3:42". */
+export const formatDuration = (secs: number) =>
+  `${Math.floor(secs / 60)}:${String(Math.floor(secs % 60)).padStart(2, "0")}`;
 
 // ── Today's schedule (dashboard) ─────────────────────────────────────────
 
